@@ -118,11 +118,11 @@ def option_kl(of: Tensor, against: Value, options: Tokens, dims: list[str], reve
     so rows whose sets differ in size score in one run. Where a row's set is one id the value is 0."""
     p, real = _gather(of.float(), options, dims)
     q = _gather(against.to(of.device).float(), options, dims)[0]
-    p = p.masked_fill(~real, -math.inf).log_softmax(-1)
-    q = q.masked_fill(~real, -math.inf).log_softmax(-1)
+    p = p.masked_fill(~real, -math.inf).log_softmax(-1).masked_fill(~real, 0.0)
+    q = q.masked_fill(~real, -math.inf).log_softmax(-1).masked_fill(~real, 0.0)
     if reverse:
         p, q = q, p
-    return (p.exp() * (p - q)).masked_fill(~real, 0.0).sum(-1)
+    return (p.exp().masked_fill(~real, 0.0) * (p - q)).sum(-1)
 
 
 @op("metrics", needs=(VOCABULARY,), removes=VOCABULARY, check=distribution)

@@ -269,6 +269,18 @@ def test_option_kl_is_kl_over_each_rows_own_options():
     torch.testing.assert_close(metrics.option_kl(LOGITS, other, every, dims), metrics.kl(LOGITS, other))
 
 
+def test_option_kls_gradient_is_finite_where_a_rows_options_are_padded():
+    """A fit trains through `option_kl` on rows whose option sets differ in size: the padded ids must give a zero
+    gradient, never NaN, on both sides and in both directions."""
+    options = torch.tensor([[0, 2, 5], [1, 3, -1], [4, -1, -1]])
+    dims = ["rows", "pos", "vocab_size"]
+    for reverse in (False, True):
+        of, against = LOGITS.clone().requires_grad_(), torch.randn(3, 1, 7).requires_grad_()
+        metrics.option_kl(of, against, options, dims, reverse=reverse).sum().backward()
+        assert torch.isfinite(of.grad).all() and torch.isfinite(against.grad).all()
+        assert torch.equal(of.grad[2], torch.zeros(1, 7)) and torch.equal(of.grad[1, 0, [0, 2, 4, 5, 6]], torch.zeros(5))
+
+
 def test_kl_reversed_is_kl_with_of_and_against_swapped_to_the_bit():
     """`reverse` gives KL(against ‖ of): the bits of `kl` with the two swapped, on a value without a `layers` axis and
     on one with it against a distribution without it (laid out as an operand meets the value, a singleton where it
