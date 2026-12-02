@@ -53,6 +53,7 @@ A metric returns one number per row and position, in float32. Most take logits (
 - `token_logit`: one answer's raw logit. It carries the offset every token shares, so compare it only with another logit of the same read; a `logit_diff` is that difference.
 - `token_prob`: the answer's probability, the soft version of `match`. `cross_entropy` is minus its log.
 - `kl` and `js`: how far a whole next-token distribution moved, against another read (below).
+- `option_kl`: `kl` with both distributions renormalized over each row's own answer options, a set column such as a survey item's legal codes, so rows with option sets of different sizes score and train in one run (below).
 - `cosine`: a residual-stream value against another of the same layout or one vector, over `hidden_size` (`documents/cosine_metric.json`).
 - `contains`: whether a row's decoded generation contains its answer ([generate](generate.md)).
 
@@ -68,6 +69,7 @@ A metric returns one number per row and position, in float32. Most take logits (
 - **`reverse` names the direction in either place.** In a step over two reads of one layout either may be `of`. Inside an entry `of` is the entry's value, and an operand may leave out `layers` but not carry one `of` lacks, so a lens is `of` against the logits ([logit lens](../patterns/logit-lens.md#check-the-wiring-then-trust-the-lens)).
 - **KL(clean ‖ patched)**, as SAEBench reports it, is the patched forward's head entry `{"op": "kl", "against": "clean.logits", "reverse": true}`. `documents/faithfulness.json` scores KL(patched ‖ clean).
 - **A tuned lens** is trained on KL(final ‖ lens): `kl` of the lens with `reverse` ([logit lens](../patterns/logit-lens.md#a-tuned-lens)).
+- **`option_kl` takes `options`, a set column**: each row's ids, as a set answer is written. Both sides are cut to those ids and renormalized; ids outside a row's set count nothing, and a row whose set holds one id scores 0. Over every id of the vocabulary it equals `kl`. A bidirectional objective is two `option_kl` steps, one with `reverse`, both weighted in the fit's `objective`.
 - **A `kl` near zero can be a little below it.** Float32 rounding does that to two near-equal distributions (`documents/expert_knockout.json`'s `knockout.kl` at expert 2, row 2); read it as zero.
 
 An answer the same on every row is a literal in the column's place: `{"op": "token_prob", "token": {"text": "</think>"}}` scores `</think>` on every row ([data](data.md#answer-columns)).

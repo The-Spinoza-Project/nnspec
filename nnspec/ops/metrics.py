@@ -112,6 +112,20 @@ def kl(of: Tensor, against: Value, reverse: bool = False) -> Tensor:
 
 
 @op("metrics", needs=(VOCABULARY,), removes=VOCABULARY, check=distribution)
+def option_kl(of: Tensor, against: Value, options: Tokens, dims: list[str], reverse: bool = False) -> Tensor:
+    """KL(of ‖ against) between the two distributions renormalized over `options`, each row's own set of ids (a
+    survey item's legal answer codes), in nats; with `reverse`, KL(against ‖ of). Ids past a row's set do not count,
+    so rows whose sets differ in size score in one run. Where a row's set is one id the value is 0."""
+    p, real = _gather(of.float(), options, dims)
+    q = _gather(against.to(of.device).float(), options, dims)[0]
+    p = p.masked_fill(~real, -math.inf).log_softmax(-1)
+    q = q.masked_fill(~real, -math.inf).log_softmax(-1)
+    if reverse:
+        p, q = q, p
+    return (p.exp() * (p - q)).masked_fill(~real, 0.0).sum(-1)
+
+
+@op("metrics", needs=(VOCABULARY,), removes=VOCABULARY, check=distribution)
 def js(of: Tensor, against: Value) -> Tensor:
     """The Jensen–Shannon divergence between the two distributions, in nats (at most log 2)."""
     p, q = of.float().log_softmax(-1), against.to(of.device).float().log_softmax(-1)

@@ -655,7 +655,7 @@ def test_every_metric_and_reduction_is_float32_on_a_bf16_model_and_an_edit_stays
     metric = {"match": {"expected": "d.answer"}, "logit_diff": {"a": "d.answer", "b": "d.other"},
               "token_prob": {"token": "d.answer"}, "token_logit": {"token": "d.answer"},
               "cross_entropy": {"target": "d.answer"}, "kl": {"against": "base.logits"},
-              "js": {"against": "base.logits"}}
+              "option_kl": {"against": "base.logits", "options": "d.answer"}, "js": {"against": "base.logits"}}
     steps = {"base": forward({"resid": {"site": LAYER0, "pos": -1}, "logits": {"site": HEAD, "pos": -1}}),
              "avg": {"kind": "op", "op": "mean", "of": "base.resid"},
              "f": forward({"w": {"site": LAYER0, "pos": -1, "ops": [{"op": "add", "with": "avg"}]},

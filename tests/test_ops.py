@@ -25,7 +25,7 @@ def test_every_op_is_listed_once_in_order_under_its_own_name():
     assert list(ops.OPS) == ["swap", "add", "sub", "scale", "renormalize", "normalize", "project_out", "decode",
                              "apply", "noise", "clamp", "readout", "encode", "grad", "mean", "sum", "min", "max", "std",
                              "median", "count", "norm", "dot", "entropy", "pca", "match", "logit_diff", "token_prob",
-                             "token_logit", "cross_entropy", "contains", "kl", "js", "top_k", "argmax", "select",
+                             "token_logit", "cross_entropy", "contains", "kl", "option_kl", "js", "top_k", "argmax", "select",
                              "detokenize", "permute", "abs", "exp", "log", "sign", "sqrt", "square", "neg", "mul", "div", "pow", "eq", "ne",
                              "gt", "ge", "lt", "le", "cosine"]
     assert all(fn.__name__ == name for name, fn in ops.OPS.items())
@@ -44,7 +44,8 @@ def test_each_op_declares_its_group_and_bundle():
                                                                     "square", "neg", "mul", "div", "pow", "eq", "ne",
                                                                     "gt", "ge", "lt", "le"}
     assert {n for n, g in groups.items() if g == "metrics"} == {"match", "logit_diff", "token_prob", "token_logit",
-                                                                 "cross_entropy", "contains", "kl", "js", "cosine"}
+                                                                 "cross_entropy", "contains", "kl", "option_kl", "js",
+                                                                 "cosine"}
     assert {n: d["bundle"] for n, d in ops.DECLARED.items() if d["bundle"]} == {"pca": "pca"}
 
 
@@ -247,6 +248,25 @@ def test_kl_and_js():
     js = metrics.js(LOGITS, other)
     torch.testing.assert_close(js, metrics.js(other, LOGITS))
     assert bool((js >= 0).all() and (js <= math.log(2)).all())
+
+
+def test_option_kl_is_kl_over_each_rows_own_options():
+    """`option_kl` renormalizes both sides over each row's options, padded with -1 where a row's set is shorter: a
+    row's value equals `kl` of the two logit vectors cut to its options, ids past them count nothing, a row whose set
+    is one id scores 0, and `reverse` swaps the two sides to the bit."""
+    other = torch.randn(3, 1, 7)
+    options = torch.tensor([[0, 2, 5], [1, 3, -1], [4, -1, -1]])
+    dims = ["rows", "pos", "vocab_size"]
+    out = metrics.option_kl(LOGITS, other, options, dims)
+    assert out.shape == (3, 1)
+    for row, ids in enumerate(([0, 2, 5], [1, 3])):
+        torch.testing.assert_close(out[row], metrics.kl(LOGITS[row][:, ids], other[row][:, ids]))
+    assert torch.equal(out[2], torch.zeros(1))
+    assert torch.equal(metrics.option_kl(LOGITS, LOGITS, options, dims), torch.zeros(3, 1))
+    assert torch.equal(metrics.option_kl(LOGITS, other, options, dims, reverse=True),
+                       metrics.option_kl(other, LOGITS, options, dims))
+    every = torch.arange(7).expand(3, 7)
+    torch.testing.assert_close(metrics.option_kl(LOGITS, other, every, dims), metrics.kl(LOGITS, other))
 
 
 def test_kl_reversed_is_kl_with_of_and_against_swapped_to_the_bit():
